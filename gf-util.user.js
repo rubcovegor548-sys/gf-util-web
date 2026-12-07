@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         gf.util (Ultimate Web Clone + AI)
 // @namespace    http://tampermonkey.net/
-// @version      25.0
-// @description  Полный клон gf.util v2 со встроенным ИИ-помощником.
+// @version      26.0
+// @description  Полный клон gf.util v2 со встроенным ИИ, балансом рыбов и проверкой обновлений.
 // @match        https://gofrag.ru/*
 // @grant        none
 // @run-at       document-end
@@ -13,7 +13,9 @@
 БЛОК КОНТЕКСТА ДЛЯ СЛЕДУЮЩЕГО ИИ:
 ========================================================================
 Проект: Веб-клон программы gf.util для сайта gofrag.ru.
-Текущая версия: 25.0
+Текущая версия: 26.0
+Ссылка на GitHub: https://github.com/rubcovegor548-sys/gf-util-web
+
 Что реализовано:
 1. Меню на клавишу 'P' (перетаскиваемое, запоминает позицию).
 2. Скриншот на 'L' (выделение области, копирование в буфер Win+V).
@@ -26,36 +28,38 @@
 9. Отправка сообщений по Enter.
 10. Смена языка интерфейса (RU/EN).
 11. Вкладка Соавторы и Журнал обновлений.
-12. Встроенный ИИ-чат (работает через бесплатный API text.pollinations.ai).
-Что нужно сделать дальше:
-- Поддерживать актуальность этого блока.
-- Добавлять новые фичи по запросу пользователя (_PERFECT_).
+12. Встроенный ИИ-чат (через text.pollinations.ai). Включает память диалога (историю).
+13. Виджет баланса рыбов в меню (парсит страницу + кэш).
+14. Кнопка проверки обновлений (сверяется с файлом на GitHub).
 ========================================================================
 */
 
 (function() {
     'use strict';
 
-    console.log("✅ gf.util (V25.0 AI) загружен!");
+    console.log("✅ gf.util (V26.0) загружен!");
+
+    const CURRENT_VERSION = '26.0';
+    const GITHUB_RAW_URL = 'https://raw.githubusercontent.com/rubcovegor548-sys/gf-util-web/main/gf-util.user.js';
 
     const LANGS = {
         ru: {
             title: "— gf.util", navHome: "Главная", navWindow: "Окно", navTheme: "Тема", navGame: "Стр. игры", navCat: "Коты/Рыбы", navParser: "Автопарсинг", navMisc: "Разное", navAuthors: "Соавторы", navAi: "🤖 ИИ-Помощник",
             hello: "Привет, _PERFECT_", sub: "gf.util v2 (Web + AI)", btnTg: "Telegram-канал", btnGh: "Исходники на GitHub",
-            resetPos: "Сбросить позицию окна", reset: "Сброс", opacity: "Прозрачность окна",
+            btnUpdate: "🔄 Проверить обновления", resetPos: "Сбросить позицию окна", reset: "Сброс", opacity: "Прозрачность окна",
             themeDark: "Темная тема сайта", themeFont: "Шрифт сайта", themeBg: "Фон сайта", themeAccent: "Цвет акцента меню",
             gameInfo: "Инструменты для текущей страницы", catAutoFish: "Автокормление поглотителя", catAutoCat: "Автокормление кота", catSkin: "Внешний вид кота", parserInfo: "Сбор Magnet-ссылок", parserBtn: "🔍 Начать парсинг",
             miscTts: "Озвучка (O)", miscEnter: "Отправка по Enter", miscLang: "Язык (Language)", authorsTitle: "Разработчики", changelogTitle: "📜 Журнал обновлений",
-            aiTitle: "🤖 Встроенный ИИ", aiPlaceholder: "Задай вопрос ИИ...", aiGreeting: "Привет! Я твой ИИ-помощник на GoFrag. Могу подсказать игру или помочь с сайтом."
+            aiTitle: "🤖 Встроенный ИИ", aiPlaceholder: "Задай вопрос ИИ...", aiClear: "Очистить историю", aiGreeting: "Привет! Я твой ИИ-помощник на GoFrag. Могу подсказать игру или помочь с сайтом."
         },
         en: {
             title: "— gf.util", navHome: "Home", navWindow: "Window", navTheme: "Theme", navGame: "Game Page", navCat: "Cats/Fish", navParser: "Auto-Parser", navMisc: "Misc", navAuthors: "Authors", navAi: "🤖 AI Assistant",
             hello: "Hello, _PERFECT_", sub: "gf.util v2 (Web + AI)", btnTg: "Telegram Channel", btnGh: "Sources on GitHub",
-            resetPos: "Reset window position", reset: "Reset", opacity: "Window opacity",
+            btnUpdate: "🔄 Check for updates", resetPos: "Reset window position", reset: "Reset", opacity: "Window opacity",
             themeDark: "Dark site theme", themeFont: "Site Font", themeBg: "Site Background", themeAccent: "Menu Accent Color",
             gameInfo: "Tools for current page", catAutoFish: "Auto-feed Fish Absorber", catAutoCat: "Auto-feed Cat", catSkin: "Cat Appearance", parserInfo: "Collect Magnet links", parserBtn: "🔍 Start Parsing",
             miscTts: "Text-to-Speech (O)", miscEnter: "Send via Enter", miscLang: "Interface Language", authorsTitle: "Developers", changelogTitle: "📜 Changelog",
-            aiTitle: "🤖 Built-in AI", aiPlaceholder: "Ask AI a question...", aiGreeting: "Hello! I am your AI assistant on GoFrag. I can help you find games or navigate."
+            aiTitle: "🤖 Built-in AI", aiPlaceholder: "Ask AI a question...", aiClear: "Clear History", aiGreeting: "Hello! I am your AI assistant on GoFrag. I can help you find games or navigate."
         }
     };
 
@@ -68,9 +72,9 @@
     toast.style.cssText = `position: fixed; bottom: 20px; right: 20px; background: rgba(30, 34, 41, 0.95); color: #fff; padding: 10px 15px; border-radius: 6px; font-family: 'Segoe UI', sans-serif; font-size: 13px; z-index: 99999999; opacity: 0; pointer-events: none; transition: opacity 0.3s; box-shadow: 0 4px 12px rgba(0,0,0,0.5); border-left: 3px solid #4da6ff;`;
     document.documentElement.appendChild(toast);
 
-    function showToast(msg, color = '#4da6ff') {
+    function showToast(msg, color = '#4da6ff', time = 3000) {
         toast.innerText = msg; toast.style.borderLeftColor = color; toast.style.opacity = '1';
-        clearTimeout(window.gfToastTimeout); window.gfToastTimeout = setTimeout(() => toast.style.opacity = '0', 3000);
+        clearTimeout(window.gfToastTimeout); window.gfToastTimeout = setTimeout(() => toast.style.opacity = '0', time);
     }
 
     // Стили
@@ -84,10 +88,15 @@
         .gfu-controls span:hover { background: #333; }
         .gfu-controls span.close:hover { background: #e81123; color: white; }
         .gfu-body { display: flex; flex: 1; overflow: hidden; }
-        .gfu-sidebar { width: 150px; background: #1a1a1a; border-right: 1px solid #111; display: flex; flex-direction: column; padding-top: 5px; overflow-y: auto; }
+        
+        .gfu-sidebar { width: 150px; background: #1a1a1a; border-right: 1px solid #111; display: flex; flex-direction: column; padding-top: 5px; overflow-y: auto; position: relative; }
         .gfu-nav { padding: 9px 12px; cursor: pointer; font-size: 13px; color: #ccc; transition: background 0.1s; border-left: 3px solid transparent; }
         .gfu-nav:hover { background: #252525; }
         .gfu-nav.active { background: var(--accent, #0f4c81); color: #fff; border-left-color: #4da6ff; }
+        
+        /* Баланс рыбов */
+        .gfu-fish-balance { position: absolute; bottom: 0; left: 0; right: 0; padding: 10px; background: #111; border-top: 1px solid #333; font-size: 12px; color: #a6e3a1; text-align: center; font-weight: bold; }
+
         .gfu-content { flex: 1; padding: 15px 20px; background: #1e1e1e; overflow-y: auto; display: none; flex-direction: column; }
         .gfu-content.active { display: flex; }
         .gfu-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px; }
@@ -117,15 +126,17 @@
         .btn-group { display: flex; gap: 5px; margin-top: 5px; }
         .btn-group button { flex: 1; padding: 4px; font-size: 11px; background: #333; color: #fff; border: 1px solid #555; border-radius: 3px; cursor: pointer; }
         
-        /* Стили для ИИ */
+        /* ИИ */
         .ai-chat-box { flex: 1; overflow-y: auto; background: #111; border: 1px solid #333; border-radius: 4px; padding: 10px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
         .ai-msg { padding: 8px 12px; border-radius: 6px; max-width: 85%; font-size: 13px; line-height: 1.4; word-wrap: break-word; }
         .ai-msg.user { align-self: flex-end; background: var(--accent, #0f4c81); color: #fff; }
         .ai-msg.bot { align-self: flex-start; background: #252525; color: #ddd; border: 1px solid #333; }
-        .ai-input-area { display: flex; gap: 5px; }
+        .ai-input-area { display: flex; gap: 5px; margin-bottom: 5px; }
         #ai-input { flex: 1; padding: 8px; background: #111; color: #fff; border: 1px solid #444; border-radius: 4px; outline: none; }
         #ai-send-btn { padding: 8px 15px; background: var(--accent, #0f4c81); color: #fff; border: none; border-radius: 4px; cursor: pointer; }
         #ai-send-btn:hover { opacity: 0.8; }
+        .ai-clear-btn { font-size: 11px; background: transparent; border: 1px solid #555; color: #aaa; padding: 4px; border-radius: 4px; cursor: pointer; width: 100%; margin-bottom: 5px; }
+        .ai-clear-btn:hover { color: #fff; border-color: #888; }
     `;
     document.head.appendChild(styles);
 
@@ -148,6 +159,8 @@
                 <div class="gfu-nav" data-target="parser" id="nav-parser">Автопарсинг</div>
                 <div class="gfu-nav" data-target="misc" id="nav-misc">Разное</div>
                 <div class="gfu-nav" data-target="authors" id="nav-authors">Соавторы</div>
+                
+                <div class="gfu-fish-balance" id="fish-balance-display">🐟 Загрузка...</div>
             </div>
             
             <div class="gfu-content active" id="tab-home">
@@ -156,14 +169,15 @@
                     <div class="gfu-flags">🇷🇺 🇺🇸</div>
                 </div>
                 <a href="https://t.me/" target="_blank" class="gfu-btn"><span id="lbl-tg">Telegram-канал</span><span>↗</span></a>
-                <a href="https://github.com/nunemusegan-bot/gf-util-v2" target="_blank" class="gfu-btn"><span id="lbl-gh">Исходники на GitHub</span><span>↗</span></a>
+                <a href="https://github.com/rubcovegor548-sys/gf-util-web" target="_blank" class="gfu-btn"><span id="lbl-gh">Исходники на GitHub</span><span>↗</span></a>
+                
+                <button class="gfu-action-btn" id="btn-check-update" style="margin-top: 20px; background: #1e5e99; border-color: #2a7bc7;">🔄 Проверить обновления</button>
             </div>
 
             <!-- Вкладка ИИ -->
             <div class="gfu-content" id="tab-ai">
-                <div class="ai-chat-box" id="ai-chat-history">
-                    <div class="ai-msg bot" id="ai-greeting">Привет! Я твой ИИ-помощник на GoFrag. Могу подсказать игру или помочь с сайтом.</div>
-                </div>
+                <button class="ai-clear-btn" id="ai-clear">Очистить историю диалога</button>
+                <div class="ai-chat-box" id="ai-chat-history"></div>
                 <div class="ai-input-area">
                     <input type="text" id="ai-input" placeholder="Задай вопрос ИИ...">
                     <button id="ai-send-btn">➤</button>
@@ -212,17 +226,17 @@
                 <div class="author-card"><div class="author-avatar" style="background: #28a745;">N</div><div class="author-info"><span class="author-name">nunemusegan-bot</span><span class="author-role">Код и парсер</span></div></div>
                 <h3 style="color:#fff; margin-top:20px; font-size:14px;" id="lbl-changelog-title">📜 Журнал</h3>
                 <div class="changelog-box">
+                    <b>v26.0</b> - Добавлен виджет рыбов, память для ИИ, кнопка обновления.<br>
                     <b>v25.0</b> - Вживлен ИИ-помощник (чат через text.pollinations.ai).<br>
                     <b>v24.1</b> - Добавлен блок контекста для ИИ.<br>
-                    <b>v24.0</b> - Функции из таблицы gf.util v2.<br>
-                    <b>v23.0</b> - Десктопный интерфейс.
+                    <b>v24.0</b> - Функции из таблицы gf.util v2.
                 </div>
             </div>
         </div>
     `;
     document.documentElement.appendChild(app);
 
-    // Логика языка
+    // Обновление языка
     function updateLanguage(lang) {
         currentLang = lang; localStorage.setItem('gfu_lang', lang);
         const t = LANGS[lang];
@@ -258,7 +272,8 @@
         document.getElementById('lbl-authors-title').innerText = t.authorsTitle;
         document.getElementById('lbl-changelog-title').innerText = t.changelogTitle;
         document.getElementById('ai-input').placeholder = t.aiPlaceholder;
-        document.getElementById('ai-greeting').innerText = t.aiGreeting;
+        document.getElementById('ai-clear').innerText = t.aiClear;
+        document.getElementById('btn-check-update').innerText = t.btnUpdate;
         document.getElementById('m-lang').value = lang;
     }
 
@@ -274,7 +289,48 @@
         };
     });
 
-    // Настройки
+    // Баланс рыбов
+    function updateFishBalance() {
+        const pageText = document.body.innerText;
+        const match = pageText.match(/([\d\s]{1,10})\s*Рыбов/i);
+        if (match) {
+            const bal = match[1].trim();
+            localStorage.setItem('gfu_fish_balance', bal);
+            document.getElementById('fish-balance-display').innerText = `🐟 ${bal}`;
+        } else {
+            const cached = localStorage.getItem('gfu_fish_balance');
+            document.getElementById('fish-balance-display').innerText = cached ? `🐟 ${cached} (кэш)` : `🐟 Нет данных`;
+        }
+    }
+    setTimeout(updateFishBalance, 2000);
+
+    // Проверка обновлений
+    document.getElementById('btn-check-update').onclick = async () => {
+        showToast('Проверка обновлений...', '#4da6ff');
+        try {
+            const res = await fetch(GITHUB_RAW_URL);
+            const text = await res.text();
+            const match = text.match(/\/\/\s*@version\s+([\d.]+)/);
+            
+            if (match && match[1]) {
+                const remoteVersion = match[1];
+                if (remoteVersion !== CURRENT_VERSION) {
+                    showToast(`Доступна новая версия: v${remoteVersion}!`, '#a6e3a1', 5000);
+                    if (confirm(`Вышла новая версия (v${remoteVersion}). Перейти на GitHub для обновления?`)) {
+                        window.open('https://github.com/rubcovegor548-sys/gf-util-web', '_blank');
+                    }
+                } else {
+                    showToast('У вас установлена последняя версия!', '#a6e3a1');
+                }
+            } else {
+                showToast('Не удалось прочитать версию', '#e81123');
+            }
+        } catch (e) {
+            showToast('Ошибка соединения с GitHub', '#e81123');
+        }
+    };
+
+    // Остальные настройки (Окно, Тема, Игра, Кот, Парсер, Разное)
     document.getElementById('btn-reset-pos').onclick = () => {
         app.style.transform = 'translate(-50%, -50%)'; app.style.left = '50%'; app.style.top = '50%';
         localStorage.removeItem('gfu_x'); localStorage.removeItem('gfu_y'); showToast('Позиция сброшена');
@@ -300,7 +356,6 @@
     tAccent.onchange = (e) => { app.style.setProperty('--accent', e.target.value); localStorage.setItem('gfu_accent', e.target.value); };
     if (localStorage.getItem('gfu_accent')) { app.style.setProperty('--accent', localStorage.getItem('gfu_accent')); tAccent.value = localStorage.getItem('gfu_accent'); }
 
-    // Стр. игры
     document.getElementById('btn-copy-title').onclick = () => navigator.clipboard.writeText(document.title.replace(/Скачать|торрент/gi, '').trim()).then(() => showToast('OK!'));
     document.getElementById('btn-copy-magnet').onclick = () => {
         const mag = document.querySelector('a[href^="magnet:"]');
@@ -308,7 +363,6 @@
         else showToast('Not found', '#e81123');
     };
 
-    // Коты
     function findBtn(type) {
         const btns = Array.from(document.querySelectorAll('button, a.btn, .btn'));
         return btns.find(b => {
@@ -350,14 +404,12 @@
     document.getElementById('skin-matrix').onclick = () => applyCatSkin('matrix');
     setTimeout(() => { const s = localStorage.getItem('gfu_cat_skin'); if (s) applyCatSkin(s); }, 2000);
 
-    // Парсер
     document.getElementById('btn-parse').onclick = () => {
         const links = Array.from(document.querySelectorAll('a[href^="magnet:"]')).map(a => a.href);
         document.getElementById('parse-result').value = links.length ? links.join('\n') : 'Ссылок не найдено.';
         showToast(`Найдено: ${links.length}`);
     };
 
-    // Разное
     const mTts = document.getElementById('m-tts');
     mTts.checked = localStorage.getItem('gf_tts') !== 'false';
     mTts.onchange = (e) => localStorage.setItem('gf_tts', e.target.checked);
@@ -376,39 +428,66 @@
         }
     });
 
-    // ИИ ЛОГИКА
+    // ИИ ЛОГИКА С ПАМЯТЬЮ
     const aiInput = document.getElementById('ai-input');
     const aiSendBtn = document.getElementById('ai-send-btn');
-    const aiHistory = document.getElementById('ai-chat-history');
+    const aiHistoryBox = document.getElementById('ai-chat-history');
+    const aiClearBtn = document.getElementById('ai-clear');
+
+    let chatHistory = JSON.parse(localStorage.getItem('gfu_ai_history') || '[]');
 
     function addAiMessage(text, sender) {
         const msg = document.createElement('div');
         msg.className = `ai-msg ${sender}`;
         msg.innerText = text;
-        aiHistory.appendChild(msg);
-        aiHistory.scrollTop = aiHistory.scrollHeight;
+        aiHistoryBox.appendChild(msg);
+        aiHistoryBox.scrollTop = aiHistoryBox.scrollHeight;
         return msg;
     }
+
+    function renderHistory() {
+        aiHistoryBox.innerHTML = '';
+        if (chatHistory.length === 0) {
+            addAiMessage(LANGS[currentLang].aiGreeting, 'bot');
+        } else {
+            chatHistory.forEach(msg => addAiMessage(msg.content, msg.role === 'user' ? 'user' : 'bot'));
+        }
+    }
+
+    aiClearBtn.onclick = () => {
+        chatHistory = [];
+        localStorage.removeItem('gfu_ai_history');
+        renderHistory();
+        showToast('История очищена');
+    };
 
     async function sendToAI() {
         const text = aiInput.value.trim();
         if (!text) return;
         
         addAiMessage(text, 'user');
+        chatHistory.push({ role: 'user', content: text });
         aiInput.value = '';
+        
         const loadingMsg = addAiMessage('Думает...', 'bot');
         loadingMsg.style.color = '#888';
 
+        // Берем последние 5 сообщений для контекста
+        const recentHistory = chatHistory.slice(-5).map(m => `${m.role === 'user' ? 'Пользователь' : 'ИИ'}: ${m.content}`).join('\n');
+
         try {
-            // Используем бесплатный API Pollinations
-            const prompt = encodeURIComponent(`Отвечай кратко и по делу. Ты встроенный ИИ-помощник в программе gf.util для торрент-сайта gofrag.ru. Пользователя зовут _PERFECT_. Вопрос: ${text}`);
+            const prompt = encodeURIComponent(`Ты встроенный ИИ-помощник в программе gf.util для торрент-сайта gofrag.ru. Пользователя зовут _PERFECT_. Отвечай кратко и по делу. История диалога:\n${recentHistory}\nОтветь на последнее сообщение.`);
             const response = await fetch(`https://text.pollinations.ai/${prompt}`);
             
-            if (!response.ok) throw new Error('Network response was not ok');
+            if (!response.ok) throw new Error('Network error');
             const data = await response.text();
             
             loadingMsg.innerText = data;
             loadingMsg.style.color = '#ddd';
+            
+            chatHistory.push({ role: 'assistant', content: data });
+            localStorage.setItem('gfu_ai_history', JSON.stringify(chatHistory.slice(-10))); // Храним только 10 последних
+
         } catch (e) {
             console.error(e);
             loadingMsg.innerText = 'Ошибка подключения к ИИ. Попробуйте позже.';
@@ -417,9 +496,7 @@
     }
 
     aiSendBtn.onclick = sendToAI;
-    aiInput.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') sendToAI();
-    });
+    aiInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') sendToAI(); });
 
     // Перетаскивание
     const dragBar = document.getElementById('gfu-drag');
@@ -442,7 +519,7 @@
     if (savedX && savedY) { app.style.transform = 'none'; app.style.left = savedX; app.style.top = savedY; }
     document.getElementById('gfu-close').onclick = () => app.classList.remove('active');
 
-    // Горячие клавиши и скриншот
+    // Озвучка, скриншот
     function applyRuAccent(text) {
         const map = { a:'а', b:'б', c:'к', d:'д', e:'е', f:'ф', g:'г', h:'х', i:'и', j:'дж', k:'к', l:'л', m:'м', n:'н', o:'о', p:'п', q:'к', r:'р', s:'с', t:'т', u:'у', v:'в', w:'в', x:'кс', y:'и', z:'з', A:'А', B:'Б', C:'К', D:'Д', E:'Е', F:'Ф', G:'Г', H:'Х', I:'И', J:'Дж', K:'К', L:'Л', M:'М', N:'Н', O:'О', P:'П', Q:'К', R:'Р', S:'С', T:'Т', U:'У', V:'В', W:'В', X:'Кс', Y:'И', Z:'З' };
         return text.replace(/\b[a-zA-Z]{2,}\b/g, (word) => {
@@ -525,6 +602,7 @@
 
     // Инициализация
     updateLanguage(currentLang);
+    renderHistory(); // Отрисовать историю ИИ
     if (localStorage.getItem('gfu_active') === 'true') app.classList.add('active');
     app.addEventListener('click', () => localStorage.setItem('gfu_active', app.classList.contains('active')));
 
